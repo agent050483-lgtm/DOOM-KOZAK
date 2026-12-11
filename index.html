@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DOOM-KOZAK | Alpha Build</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Екран запуску / Меню паузи -->
+  <div id="blocker">
+    <div id="instructions">
+      <div class="emblem">⚔️ ДОБРОВОЛЬЧИЙ ОРДЕН ХАРАКТЕРНИКІВ ⚔️</div>
+      <h1>DOOM-KOZAK</h1>
+      <p class="subtitle">ТАКТИЧНИЙ ШУТЕР • ХАРАКТЕРНИЦТВО • ХАРКІВ / СІЧ</p>
+      
+      <div class="controls-grid">
+        <div class="ctrl-item"><span>WASD</span> Рух + стрейфи</div>
+        <div class="ctrl-item"><span>SHIFT</span> Ривок (Dash)</div>
+        <div class="ctrl-item"><span>C / CTRL</span> Підкат / Присід</div>
+        <div class="ctrl-item"><span>SPACE</span> Стрибок</div>
+        <div class="ctrl-item"><span>ЛКМ</span> Вогонь / Удар</div>
+        <div class="ctrl-item"><span>ПКМ</span> Приціл / Блок</div>
+        <div class="ctrl-item"><span>1 / 2 / Q</span> Автомат / Шабля</div>
+        <div class="ctrl-item"><span>V</span> Камера 1-ша / 3-тя особа</div>
+        <div class="ctrl-item"><span>R</span> Перезарядка</div>
+        <div class="ctrl-item"><span>F</span> Характерницький імпульс</div>
+      </div>
+
+      <button id="start-btn">УВІЙТИ В БІЙ</button>
+    </div>
+  </div>
+
+  <!-- Бойовий HUD -->
+  <div id="hud" class="hidden">
+    <div id="damage-vignette"></div>
+    <div id="dash-lines"></div>
+
+    <!-- Верхня панель: Хвиля, Рахунок, Режим камери -->
+    <div class="hud-top">
+      <div class="hud-box wave-box">
+        <span class="label">РУБІЖ</span>
+        <span id="wave-val" class="val gold">ХВИЛЯ 1</span>
+      </div>
+      <div class="hud-box compass-box">
+        <span id="view-mode-val">1-ША ОСОБА [V]</span>
+      </div>
+      <div class="hud-box score-box">
+        <span class="label">ЗНИЩЕНО</span>
+        <span id="kills-val" class="val">0</span>
+      </div>
+    </div>
+
+    <!-- Динамічний приціл у стилі CS -->
+    <div id="crosshair">
+      <div class="ch-line ch-top"></div>
+      <div class="ch-line ch-bottom"></div>
+      <div class="ch-line ch-left"></div>
+      <div class="ch-line ch-right"></div>
+      <div class="ch-dot"></div>
+      <div id="hitmarker">✕</div>
+    </div>
+
+    <!-- Нижня панель: Здоров'я, Витривалість/Ривок, Зброя -->
+    <div class="hud-bottom">
+      <div class="hud-panel vitals">
+        <div class="stat-row">
+          <span class="icon">🛡️</span>
+          <div class="bar-wrap">
+            <div id="armor-bar" class="bar armor" style="width: 100%"></div>
+          </div>
+          <span id="armor-val" class="stat-num">100</span>
+        </div>
+        <div class="stat-row">
+          <span class="icon">❤️</span>
+          <div class="bar-wrap">
+            <div id="hp-bar" class="bar hp" style="width: 100%"></div>
+          </div>
+          <span id="hp-val" class="stat-num">100</span>
+        </div>
+        <div class="stat-row small">
+          <span class="icon">⚡</span>
+          <div class="bar-wrap thin">
+            <div id="dash-bar" class="bar dash" style="width: 100%"></div>
+          </div>
+          <span class="stat-tag">РИВОК</span>
+        </div>
+      </div>
+
+      <div class="hud-panel weapon-info">
+        <div id="weapon-name" class="weapon-title">АК-74 «СІЧ»</div>
+        <div class="ammo-display">
+          <span id="ammo-cur" class="ammo-big">30</span>
+          <span class="ammo-sep">/</span>
+          <span id="ammo-res" class="ammo-small">120</span>
+        </div>
+        <div class="weapon-slots">
+          <span id="slot-1" class="slot active">[1] ВОГНЕПАЛ</span>
+          <span id="slot-2" class="slot">[2] ШАБЛЯ</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Спливаючі повідомлення -->
+    <div id="announce" class="hidden"></div>
+  </div>
+
+  <!-- Модулі гри (плоска структура без папок для GitHub Pages) -->
+  <script type="module" src="main.js"></script>
+</body>
+</html>
