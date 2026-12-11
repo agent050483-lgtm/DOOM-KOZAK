@@ -191,12 +191,12 @@ class DoomKozakGame {
       // Перехід до наступної хвилі після зачистки рубежу
       if (this.enemies.enemies.length === 0) {
         const nextWave = this.enemies.wave + 1;
-        this.enemies.spawnWave(nextWave);
-        this.player.reserveAmmo += 60;
+        const diff = this.enemies.spawnWave(nextWave);
+        this.player.reserveAmmo += 60 + nextWave * 10;
         this.player.armor = Math.min(100, this.player.armor + 35);
         this.hud.updateScore(nextWave, this.enemies.kills);
         this.hud.updateWeaponUI(this.player);
-        this.hud.showAnnouncement(`ХВИЛЯ ${nextWave} — ВОРОГ НАСТУПАЄ!`);
+        this.hud.showAnnouncement(`ХВИЛЯ ${nextWave} (${diff.tierLabel}) — ВОРОГІВ: ${diff.count}!`);
       }
 
       // Перезапуск при загибелі героя

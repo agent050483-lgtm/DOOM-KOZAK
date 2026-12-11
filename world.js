@@ -142,10 +142,19 @@ export class GameWorld {
     this.addBox(arenaHalf, 2.5, 0, 1.8, 5, 86, woodMat);
 
     // 1. Козацька хата-мазанка під очеретяною стріхою (західний сектор)
-    this.buildKozakHata(-18, -14, plasterMat, woodMat, thatchMat);
+    this.buildKozakHata(-18, -14, plasterMat, woodMat, thatchMat, { rotY: 0.25, hasPorch: true, accentColor: 0x2b59c3 });
 
-    // 2. Друга хата-штаб (південно-східний сектор)
-    this.buildKozakHata(20, 18, plasterMat, woodMat, thatchMat);
+    // 2. Хата-штаб (південно-східний сектор)
+    this.buildKozakHata(20, 18, plasterMat, woodMat, thatchMat, { rotY: -0.4, hasPorch: true, accentColor: 0xb52b27 });
+
+    // 3. Північна хата-комора / господарська хата (північний сектор)
+    this.buildKozakHata(4, -25, plasterMat, woodMat, thatchMat, { rotY: 0.1, scaleW: 0.9, scaleD: 0.85, hasPorch: false, accentColor: 0x2b59c3 });
+
+    // 4. Північно-східна хата-кузня (східно-північний сектор)
+    this.buildKozakHata(24, -18, plasterMat, woodMat, thatchMat, { rotY: -0.75, scaleW: 0.95, scaleD: 0.9, hasPorch: true, accentColor: 0x8b2626 });
+
+    // 5. Південно-західна степова хата (південно-західний сектор)
+    this.buildKozakHata(-22, 19, plasterMat, woodMat, thatchMat, { rotY: 0.55, scaleW: 0.92, scaleD: 0.88, hasPorch: true, accentColor: 0x2b59c3 });
 
     // 3. Центральний тактичний редут (зона перестрілок у стилі CS: укриття, простріли, мішки/блоки)
     this.addBox(0, 0.75, -5.5, 4.2, 1.5, 0.9, concreteMat);
@@ -164,26 +173,127 @@ export class GameWorld {
     this.addTorch(0, 3.5, 0, 0xff8c24, 5.5);
     this.addTorch(-13.5, 2.6, -14, 0xff7711, 4.0);
     this.addTorch(15.5, 2.6, 18, 0xff7711, 4.0);
+    this.addTorch(4.0, 2.5, -20.5, 0xff8522, 3.6);
+    this.addTorch(19.5, 2.5, -14.5, 0xff8522, 3.8);
+    this.addTorch(-17.5, 2.5, 15.5, 0xff8522, 3.6);
   }
 
-  buildKozakHata(cx, cz, plasterMat, woodMat, thatchMat) {
-    // Основні стіни хати
-    this.addBox(cx, 1.8, cz, 8.2, 3.6, 6.4, plasterMat);
+  buildKozakHata(cx, cz, plasterMat, woodMat, thatchMat, opts = {}) {
+    const rotY = opts.rotY ?? 0;
+    const sw = opts.scaleW ?? 1.0;
+    const sd = opts.scaleD ?? 1.0;
+    const hasPorch = opts.hasPorch ?? true;
+    const accentColor = opts.accentColor ?? 0x2b59c3;
+
+    const wallW = 8.2 * sw;
+    const wallD = 6.4 * sd;
+
+    const hataGroup = new THREE.Group();
+    hataGroup.position.set(cx, 0, cz);
+    hataGroup.rotation.y = rotY;
+    this.scene.add(hataGroup);
+
     // Темний цоколь (призьба)
-    this.addBox(cx, 0.35, cz, 8.5, 0.7, 6.7, woodMat);
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(wallW + 0.35, 0.7, wallD + 0.35),
+      woodMat
+    );
+    plinth.position.y = 0.35;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    hataGroup.add(plinth);
+
+    // Основні стіни хати-мазанки
+    const walls = new THREE.Mesh(
+      new THREE.BoxGeometry(wallW, 3.6, wallD),
+      plasterMat
+    );
+    walls.position.y = 1.8;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    hataGroup.add(walls);
+    this.shootableMeshes.push(walls);
+
+    // Декоративні віконниці та тепле світло з вікон
+    const shutterMat = new THREE.MeshStandardMaterial({
+      color: accentColor,
+      roughness: 0.65,
+      metalness: 0.1,
+    });
+    const windowGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xffcf70,
+      emissive: 0xff9d2e,
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+    });
+
+    const winOffsetsX = [-wallW * 0.24, wallW * 0.24];
+    for (const wx of winOffsetsX) {
+      // Переднє та заднє вікно
+      for (const wz of [wallD * 0.5 + 0.04, -wallD * 0.5 - 0.04]) {
+        const winPane = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 0.08), windowGlowMat);
+        winPane.position.set(wx, 2.05, wz);
+        hataGroup.add(winPane);
+
+        const leftShutter = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.12, 0.12), shutterMat);
+        leftShutter.position.set(wx - 0.62, 2.05, wz);
+        hataGroup.add(leftShutter);
+
+        const rightShutter = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.12, 0.12), shutterMat);
+        rightShutter.position.set(wx + 0.62, 2.05, wz);
+        hataGroup.add(rightShutter);
+      }
+    }
+
+    // Дерев'яні двері та опціональний ганок спереду
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.05, 0.12), woodMat);
+    door.position.set(0, 1.05, wallD * 0.5 + 0.05);
+    hataGroup.add(door);
+
+    if (hasPorch) {
+      const porchStep = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.32, 1.3), woodMat);
+      porchStep.position.set(0, 0.16, wallD * 0.5 + 0.65);
+      porchStep.castShadow = true;
+      porchStep.receiveShadow = true;
+      hataGroup.add(porchStep);
+    }
 
     // Чотирисхила очеретяна стріха (пірамідальний дах)
-    const roofGeo = new THREE.ConeGeometry(6.4, 2.6, 4);
+    const roofRadius = Math.max(wallW, wallD) * 0.78;
+    const roofHeight = 2.65 * Math.min(sw, sd);
+    const roofGeo = new THREE.ConeGeometry(roofRadius, roofHeight, 4);
     const roofMesh = new THREE.Mesh(roofGeo, thatchMat);
-    roofMesh.position.set(cx, 4.85, cz);
+    roofMesh.position.y = 3.6 + roofHeight * 0.46;
     roofMesh.rotation.y = Math.PI / 4;
     roofMesh.castShadow = true;
     roofMesh.receiveShadow = true;
-    this.scene.add(roofMesh);
+    hataGroup.add(roofMesh);
     this.shootableMeshes.push(roofMesh);
 
     // Димохід
-    this.addBox(cx + 2.1, 5.5, cz - 1.2, 0.75, 1.8, 0.75, plasterMat, true, true, false);
+    const chimney = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 1.8, 0.75),
+      plasterMat
+    );
+    chimney.position.set(wallW * 0.25, 3.6 + roofHeight * 0.75, -wallD * 0.18);
+    chimney.castShadow = true;
+    chimney.receiveShadow = true;
+    hataGroup.add(chimney);
+    this.shootableMeshes.push(chimney);
+
+    // Колізія для руху гравця та ворогів (вирівняний AABB з невеликим запасом під поворот)
+    const cosR = Math.abs(Math.cos(rotY));
+    const sinR = Math.abs(Math.sin(rotY));
+    const boundW = (wallW + (hasPorch ? 0.6 : 0)) * cosR + wallD * sinR;
+    const boundD = (wallW + (hasPorch ? 0.6 : 0)) * sinR + wallD * cosR;
+
+    this.colliders.push({
+      minX: cx - boundW / 2,
+      maxX: cx + boundW / 2,
+      minZ: cz - boundD / 2,
+      maxZ: cz + boundD / 2,
+      height: 3.8,
+    });
   }
 
   addTorch(x, y, z, color = 0xff7b1c, intensity = 4.0) {

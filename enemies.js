@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
 /**
- * Менеджер ворогів та хвиль DOOM-KOZAK (v2):
- * - Підтримує 2 типи анімованих 2D-спрайтових ворогів у 3D-просторі (білборди з покадровою анімацією):
- *   1) «Бункерний Агент» (4 кадри бігу/прицілювання з пістолетом — швидкий, стріляє чергами)
- *   2) «Штурмовик-Рейдер» (5 кадрів наступу з вогнем з автомата — броньований, веде щільний вогонь)
- * - Реальні постріли ворогів по гравцю з трасерами та візуальним спалахом при влучанні по ворогу
+ * Менеджер ворогів та хвиль DOOM-KOZAK (v4 — Прогресивна складність від простого до складного):
+ * - Підтримує 2 типи анімованих 2D-спрайтових ворогів у 3D-просторі:
+ *   1) «Бункерний Агент» (4 кадри — швидкий флангер/стрілець)
+ *   2) «Штурмовик-Рейдер» (5 кадрів — важкий штурмовик із щільнішим вогнем)
+ * - Прогресія хвиль: кожна наступна хвиля збільшує кількість ворогів, їхню живучість (HP),
+ *   швидкість руху, щільність/темп вогню, влучність та шкоду (з поступовим зростанням частки Рейдерів).
  */
 export class EnemyManager {
   constructor(scene, world, sound) {
@@ -68,9 +69,50 @@ export class EnemyManager {
     }
   }
 
+  /**
+   * Обчислює параметри складності для конкретної хвилі (w = 1, 2, 3...)
+   */
+  getWaveDifficulty(waveNum) {
+    const w = Math.max(1, waveNum);
+    // Хвиля 1 — проста розминка (5 ворогів), далі стабільне наростання кількості й складності
+    const count = 3 + w * 2 + Math.floor((w * (w - 1)) / 4);
+    // Частка важких Штурмовиків-Рейдерів зростає з кожною хвилею (від ~20% на 1-й до ~70% на високих хвилях)
+    const raiderRatio = Math.min(0.72, 0.2 + (w - 1) * 0.08);
+    // Множники характеристик ворогів
+    const hpMult = 1 + (w - 1) * 0.24;
+    const speedBonus = Math.min(3.8, (w - 1) * 0.32);
+    const fireRateMult = 1 + Math.min(1.1, (w - 1) * 0.11); // вище = частіші постріли (менший інтервал)
+    const damageMult = 1 + (w - 1) * 0.14;
+    const bulletSpeed = Math.min(54, 32 + (w - 1) * 2.2);
+    // Зменшення розкиду ворожого вогню з ростом хвилі (вороги ціляться точніше, але залишається вікно ухилення)
+    const spreadScale = Math.max(0.45, 1.0 - (w - 1) * 0.065);
+    const animFpsBonus = Math.min(6, Math.floor((w - 1) * 0.75));
+
+    let tierLabel = 'ПРОСТИЙ РІВЕНЬ';
+    if (w >= 7) tierLabel = 'ПЕКЕЛЬНИЙ НАТИСК';
+    else if (w >= 5) tierLabel = 'ВИСОКА СКЛАДНІСТЬ';
+    else if (w >= 3) tierLabel = 'СЕРЕДНЯ СКЛАДНІСТЬ';
+    else if (w === 2) tierLabel = 'ПІДВИЩЕНА ЗАГРОЗА';
+
+    return {
+      wave: w,
+      count,
+      raiderRatio,
+      hpMult,
+      speedBonus,
+      fireRateMult,
+      damageMult,
+      bulletSpeed,
+      spreadScale,
+      animFpsBonus,
+      tierLabel,
+    };
+  }
+
   spawnWave(waveNum) {
     this.wave = waveNum;
-    const count = 5 + waveNum * 2;
+    const diff = this.getWaveDifficulty(waveNum);
+
     const spawnPoints = [
       new THREE.Vector3(-28, 0, -28),
       new THREE.Vector3(28, 0, -28),
@@ -79,18 +121,27 @@ export class EnemyManager {
       new THREE.Vector3(0, 0, -34),
       new THREE.Vector3(-18, 0, 28),
       new THREE.Vector3(22, 0, 26),
+      new THREE.Vector3(4, 0, -32),
+      new THREE.Vector3(-26, 0, 4),
+      new THREE.Vector3(26, 0, 6),
     ];
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < diff.count; i++) {
       const sp = spawnPoints[i % spawnPoints.length].clone();
-      sp.x += (Math.random() - 0.5) * 6;
-      sp.z += (Math.random() - 0.5) * 6;
-      const typeKey = i % 2 === 0 ? 'agent' : 'raider';
-      this.spawnEnemy(sp, waveNum, typeKey);
+      sp.x += (Math.random() - 0.5) * 5.5;
+      sp.z += (Math.random() - 0.5) * 5.5;
+
+      // На 1-й хвилі переважно агенти для плавного входу, далі — зростаюча частка рейдерів
+      const pickRaider = waveNum === 1 ? i % 4 === 3 : Math.random() < diff.raiderRatio;
+      const typeKey = pickRaider ? 'raider' : 'agent';
+      this.spawnEnemy(sp, diff, typeKey);
     }
+
+    return diff;
   }
 
-  spawnEnemy(pos, waveNum, typeKey = 'agent') {
+  spawnEnemy(pos, diffOrWave, typeKey = 'agent') {
+    const diff = typeof diffOrWave === 'number' ? this.getWaveDifficulty(diffOrWave) : diffOrWave;
     const cfg = this.archetypes[typeKey] || this.archetypes.agent;
     const group = new THREE.Group();
     group.position.copy(pos);
@@ -130,18 +181,28 @@ export class EnemyManager {
 
     this.scene.add(group);
 
-    const hpScaled = cfg.baseHp + (waveNum - 1) * 18;
+    const hpScaled = Math.round(cfg.baseHp * diff.hpMult);
+    const scaledFireInterval = Math.max(0.42, cfg.fireInterval / diff.fireRateMult);
+    const scaledDamage = Math.round(cfg.damage * diff.damageMult);
+    const strafeSign = Math.random() < 0.5 ? -1 : 1;
+
     const enemy = {
       typeKey,
       cfg,
+      diff,
       group,
       sprite,
       spriteMat,
       hitbox,
       hp: hpScaled,
       maxHp: hpScaled,
-      speed: cfg.speed + Math.min(2.4, waveNum * 0.2) + Math.random() * 0.45,
-      fireTimer: 0.6 + Math.random() * cfg.fireInterval,
+      speed: cfg.speed + diff.speedBonus + Math.random() * 0.55,
+      fireInterval: scaledFireInterval,
+      fireTimer: 0.55 + Math.random() * scaledFireInterval,
+      damage: scaledDamage,
+      fps: cfg.fps + diff.animFpsBonus,
+      strafeSign,
+      strafePhase: Math.random() * Math.PI * 2,
       animTime: Math.random() * 5,
       frameIndex: startFrame,
       knockback: new THREE.Vector3(),
@@ -177,16 +238,17 @@ export class EnemyManager {
     const start = enemy.group.position.clone().add(new THREE.Vector3(0, 1.25, 0));
     const target = player.position.clone().add(new THREE.Vector3(0, player.currentHeight * 0.85, 0));
 
-    // Невеликий розкид пострілу ворога (можна ухилитися стрейфом або ривком!)
-    target.x += (Math.random() - 0.5) * 1.4;
-    target.y += (Math.random() - 0.5) * 0.6;
-    target.z += (Math.random() - 0.5) * 1.4;
+    // З кожною хвилею вороги ціляться точніше, але гравець може ухилитися стрейфом або ривком
+    const spreadScale = enemy.diff ? enemy.diff.spreadScale : 1.0;
+    target.x += (Math.random() - 0.5) * 1.65 * spreadScale;
+    target.y += (Math.random() - 0.5) * 0.7 * spreadScale;
+    target.z += (Math.random() - 0.5) * 1.65 * spreadScale;
 
     const dir = new THREE.Vector3().subVectors(target, start).normalize();
-    const speed = 34;
+    const speed = enemy.diff ? enemy.diff.bulletSpeed : 34;
 
-    const bulletGeo = new THREE.SphereGeometry(0.08, 6, 6);
-    const bulletMat = new THREE.MeshBasicMaterial({ color: 0xff5522 });
+    const bulletGeo = new THREE.SphereGeometry(0.085, 6, 6);
+    const bulletMat = new THREE.MeshBasicMaterial({ color: enemy.typeKey === 'raider' ? 0xff3b1f : 0xff7722 });
     const mesh = new THREE.Mesh(bulletGeo, bulletMat);
     mesh.position.copy(start);
     this.scene.add(mesh);
@@ -194,8 +256,8 @@ export class EnemyManager {
     this.enemyBullets.push({
       mesh,
       vel: dir.multiplyScalar(speed),
-      damage: enemy.cfg.damage,
-      life: 1.6,
+      damage: enemy.damage ?? enemy.cfg.damage,
+      life: 1.7,
     });
   }
 
@@ -235,7 +297,7 @@ export class EnemyManager {
 
       // Покадрова анімація спрайта
       e.animTime += dt;
-      const frameDuration = 1 / e.cfg.fps;
+      const frameDuration = 1 / (e.fps || e.cfg.fps);
       if (e.animTime >= frameDuration) {
         e.animTime %= frameDuration;
         e.frameIndex = (e.frameIndex + 1) % e.cfg.frames.length;
@@ -249,15 +311,29 @@ export class EnemyManager {
         e.knockback.multiplyScalar(Math.pow(0.02, dt));
       }
 
-      // Рух до гравця з урахуванням дистанції бою
+      // Рух до гравця з тактичним стрейфом на середніх хвилях і вище
       const toPlayer = new THREE.Vector3().subVectors(player.position, e.group.position);
       toPlayer.y = 0;
       const dist = toPlayer.length();
 
       const stopDist = e.typeKey === 'raider' ? 6.5 : 4.2;
-      if (dist > stopDist) {
-        toPlayer.normalize();
-        e.group.position.addScaledVector(toPlayer, e.speed * dt);
+      if (dist > 0.001) {
+        const dir = toPlayer.clone().normalize();
+        const moveVec = new THREE.Vector3();
+
+        if (dist > stopDist) {
+          moveVec.addScaledVector(dir, e.speed);
+        }
+
+        // Починаючи з 2-ї хвилі вороги додають бічний маневр (стрейф)
+        if (this.wave >= 2 && dist < 26) {
+          e.strafePhase += dt * (2.2 + Math.min(2.5, this.wave * 0.25));
+          const perp = new THREE.Vector3(-dir.z, 0, dir.x);
+          const strafeStrength = e.speed * Math.min(0.65, 0.2 + this.wave * 0.05) * Math.sin(e.strafePhase) * e.strafeSign;
+          moveVec.addScaledVector(perp, strafeStrength);
+        }
+
+        e.group.position.addScaledVector(moveVec, dt);
       }
 
       // Розштовхування між ворогами, щоб не злипалися в одну точку
@@ -278,7 +354,7 @@ export class EnemyManager {
       // Постріли ворога по козаку
       e.fireTimer -= dt;
       if (dist <= e.cfg.fireRange && e.fireTimer <= 0) {
-        e.fireTimer = e.cfg.fireInterval;
+        e.fireTimer = e.fireInterval;
         this.spawnEnemyShot(e, player);
       }
     }
